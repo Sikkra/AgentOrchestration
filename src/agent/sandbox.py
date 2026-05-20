@@ -2,16 +2,28 @@
 
 import os
 import tempfile
-import resource
+try:
+    import resource
+except ImportError:
+    resource = None
+from numbers import Real
 from typing import Dict, Optional
 from pathlib import Path
 
 
+def validate_resource_limit(name: str, value: Real) -> Real:
+    if isinstance(value, bool) or not isinstance(value, Real):
+        raise ValueError(f"{name} must be numeric")
+    if value <= 0:
+        raise ValueError(f"{name} must be positive")
+    return value
+
+
 class ResourceLimits:
     def __init__(self, cpu_time: int = 60, memory_mb: int = 512, disk_mb: int = 100):
-        self.cpu_time = cpu_time
-        self.memory_mb = memory_mb
-        self.disk_mb = disk_mb
+        self.cpu_time = validate_resource_limit("cpu_time", cpu_time)
+        self.memory_mb = validate_resource_limit("memory_mb", memory_mb)
+        self.disk_mb = validate_resource_limit("disk_mb", disk_mb)
 
 
 class AgentSandbox:
@@ -37,9 +49,12 @@ class AgentSandbox:
         return self._sandboxes.get(agent_id)
 
     def apply_limits(self, agent_id: str, limits: ResourceLimits) -> None:
+        if resource is None:
+            return
         try:
-            resource.setrlimit(resource.RLIMIT_CPU, (limits.cpu_time, limits.cpu_time))
-            mem_bytes = limits.memory_mb * 1024 * 1024
+            cpu_time = int(limits.cpu_time)
+            resource.setrlimit(resource.RLIMIT_CPU, (cpu_time, cpu_time))
+            mem_bytes = int(limits.memory_mb * 1024 * 1024)
             resource.setrlimit(resource.RLIMIT_AS, (mem_bytes, mem_bytes))
         except (ValueError, resource.error) as e:
             pass
