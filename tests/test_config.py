@@ -1,5 +1,6 @@
 import pytest
 from src.common.config import Config
+from src.common.errors import ConfigurationError
 
 
 class TestConfig:
@@ -9,6 +10,18 @@ class TestConfig:
         config = Config(str(config_file))
         assert config.get("app.name") == "test"
         assert config.get("app.port") == 8080
+
+    def test_env_scalar_cannot_replace_existing_branch(self, tmp_path, monkeypatch):
+        config_file = tmp_path / "config.json"
+        config_file.write_text('{"app": {"name": "test", "port": 8080}}')
+        monkeypatch.setenv("AO_APP", "production")
+
+        with pytest.raises(ConfigurationError) as exc_info:
+            Config(str(config_file))
+
+        message = str(exc_info.value)
+        assert "app" in message
+        assert "scalar" in message
 
     def test_default_value(self):
         config = Config()
