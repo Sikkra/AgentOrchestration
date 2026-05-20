@@ -29,6 +29,62 @@ class TestTaskScheduler:
         import asyncio
         task = asyncio.run(self.scheduler.dequeue())
         assert self.scheduler.complete(task["id"])
+        assert self.scheduler.get_completed_task(task["id"]) is not None
+        assert self.scheduler.get_artifact_manifest(task["id"]) is not None
+
+    def test_complete_task_commits_artifact_manifest_atomically(self):
+        self.scheduler.enqueue({"type": "test"})
+        import asyncio
+        task = asyncio.run(self.scheduler.dequeue())
+
+        manifest = {
+            "id": "manifest-1",
+            "artifacts": [
+                {"path": "result.json", "sha256": "abc123"},
+            ],
+        }
+
+        assert self.scheduler.complete(task["id"], artifact_manifest=manifest)
+        completed = self.scheduler.get_completed_task(task["id"])
+
+        assert completed["status"] == "completed"
+        assert completed["artifact_manifest_id"] == "manifest-1"
+        saved_manifest = self.scheduler.get_artifact_manifest(task["id"])
+        assert saved_manifest["artifacts"][0]["sha256"] == "abc123"
+
+    def test_complete_task_rejects_duplicate_finalization(self):
+        self.scheduler.enqueue({"type": "test"})
+        import asyncio
+        task = asyncio.run(self.scheduler.dequeue())
+
+        def manifest_writer(task_id, manifest):
+            assert not self.scheduler.complete(task_id)
+            assert self.scheduler.get_completed_task(task_id) is None
+            assert self.scheduler.get_artifact_manifest(task_id) is None
+            assert self.scheduler.list_completed_tasks() == []
+            return manifest
+
+        assert self.scheduler.complete(task["id"], manifest_writer=manifest_writer)
+        assert self.scheduler.get_completed_task(task["id"]) is not None
+
+    def test_complete_task_hides_partial_finalization_when_manifest_write_fails(self):
+        self.scheduler.enqueue({"type": "test"})
+        import asyncio
+        task = asyncio.run(self.scheduler.dequeue())
+
+        def fail_manifest_write(task_id, manifest):
+            raise RuntimeError("manifest store unavailable")
+
+        with pytest.raises(RuntimeError):
+            self.scheduler.complete(
+                task["id"],
+                {"artifacts": [{"path": "result.json"}]},
+                fail_manifest_write,
+            )
+
+        assert self.scheduler.get_completed_task(task["id"]) is None
+        assert self.scheduler.get_artifact_manifest(task["id"]) is None
+        assert self.scheduler.fail(task["id"])
 
     def test_fail_task_with_retry(self):
         self.scheduler.enqueue({"type": "test"})
