@@ -4,6 +4,8 @@ import os
 import json
 from typing import Any, Dict, Optional
 
+from src.common.errors import ConfigurationError
+
 
 class Config:
     def __init__(self, config_path: Optional[str] = None):
@@ -18,10 +20,21 @@ class Config:
 
     def _load_env_overrides(self) -> None:
         prefix = "AO_"
-        for key, value in os.environ.items():
+        overrides = {}
+        for key, value in sorted(os.environ.items()):
             if key.startswith(prefix):
                 config_key = key[len(prefix):].lower().replace("_", ".")
-                self._set_nested(config_key, value)
+                if config_key in overrides:
+                    previous_key, _ = overrides[config_key]
+                    raise ConfigurationError(
+                        "Environment overrides "
+                        f"{previous_key!r} and {key!r} both map to "
+                        f"{config_key!r}"
+                    )
+                overrides[config_key] = (key, value)
+
+        for config_key, (_, value) in overrides.items():
+            self._set_nested(config_key, value)
 
     def _set_nested(self, key: str, value: Any) -> None:
         parts = key.split(".")
