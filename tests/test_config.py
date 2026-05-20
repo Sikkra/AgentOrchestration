@@ -32,6 +32,29 @@ class TestConfig:
         assert data["key1"] == "value1"
         assert data["key2"] == "value2"
 
+    def test_runtime_agent_id_env_does_not_leak_into_config(self, monkeypatch):
+        monkeypatch.setenv("AO_AGENT_ID", "runtime-agent-123")
+
+        config = Config()
+
+        assert config.get("agent.id") is None
+
+    def test_scoped_env_override_updates_config_tree(self, monkeypatch):
+        monkeypatch.setenv("AO_CONFIG_APP_PORT", "9090")
+
+        config = Config()
+
+        assert config.get("app.port") == "9090"
+
+    def test_documented_api_env_vars_are_mapped(self, monkeypatch):
+        monkeypatch.setenv("AO_API_URL", "https://orchestrator.example.test")
+        monkeypatch.setenv("AO_API_KEY", "test-key")
+
+        config = Config()
+
+        assert config.get("api.url") == "https://orchestrator.example.test"
+        assert config.get("api.key") == "test-key"
+
 # 2019-02-01T18:58:35 update
 
 # 2019-07-31T13:45:15 update

@@ -4,6 +4,12 @@ import os
 import json
 from typing import Any, Dict, Optional
 
+ENV_OVERRIDE_PREFIX = "AO_CONFIG_"
+ENV_OVERRIDE_KEYS = {
+    "AO_API_URL": "api.url",
+    "AO_API_KEY": "api.key",
+}
+
 
 class Config:
     def __init__(self, config_path: Optional[str] = None):
@@ -17,11 +23,13 @@ class Config:
             self._data = json.load(f)
 
     def _load_env_overrides(self) -> None:
-        prefix = "AO_"
         for key, value in os.environ.items():
-            if key.startswith(prefix):
-                config_key = key[len(prefix):].lower().replace("_", ".")
-                self._set_nested(config_key, value)
+            if key in ENV_OVERRIDE_KEYS:
+                self._set_nested(ENV_OVERRIDE_KEYS[key], value)
+            elif key.startswith(ENV_OVERRIDE_PREFIX):
+                config_key = key[len(ENV_OVERRIDE_PREFIX):].lower().replace("_", ".")
+                if config_key:
+                    self._set_nested(config_key, value)
 
     def _set_nested(self, key: str, value: Any) -> None:
         parts = key.split(".")
