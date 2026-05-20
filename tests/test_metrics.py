@@ -1,3 +1,5 @@
+import threading
+
 import pytest
 from src.common.metrics import MetricsCollector
 
@@ -30,6 +32,23 @@ class TestMetricsCollector:
         time.sleep(0.01)
         duration = self.metrics.stop_timer("operation")
         assert duration > 0.005
+
+    def test_stop_timer_records_duration_without_deadlock(self):
+        self.metrics.start_timer("operation")
+        result = []
+        worker = threading.Thread(
+            target=lambda: result.append(self.metrics.stop_timer("operation")),
+            daemon=True,
+        )
+
+        worker.start()
+        worker.join(timeout=1)
+
+        assert not worker.is_alive()
+        assert result
+        assert result[0] >= 0
+        snapshot = self.metrics.snapshot()
+        assert snapshot["histograms"]["operation"]["count"] == 1
 
 # 2019-07-16T09:29:21 update
 
